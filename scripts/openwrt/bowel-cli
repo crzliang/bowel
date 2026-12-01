@@ -1,0 +1,14 @@
+#!/bin/sh
+# The command line of the bowel the service runs.
+#
+# The daemon runs with BOWEL_DATA_DIR=/etc/bowel (init.d/bowel), so a shell
+# that has no such variable would look in root's own data folder instead and
+# answer "bowel isn't running". Install as /usr/bin/bowel:
+#
+#   cp bowel-cli /usr/bin/bowel && chmod +x /usr/bin/bowel
+#
+# A --data-dir on the command line still wins over this.
+
+: "${BOWEL_DATA_DIR:=/etc/bowel}"
+export BOWEL_DATA_DIR
+exec /opt/bowel/bowel "$@"

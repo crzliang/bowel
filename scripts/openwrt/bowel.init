@@ -1,0 +1,92 @@
+#!/bin/sh /etc/rc.common
+# bowel as an OpenWrt service, run by procd.
+#
+# Copy to /etc/init.d/bowel, then:
+#   /etc/init.d/bowel enable
+#   /etc/init.d/bowel start
+#
+# What it starts is what `bowel daemon` starts: the core, the routes and,
+# with TUN on, the takeover. Everything about bowel lives in its data
+# directory; see /etc/config/bowel for the paths this script passes on.
+
+START=99
+STOP=10
+USE_PROCD=1
+
+PROG=/opt/bowel/bowel
+
+# The data directory, read again on stop: procd calls stop_service before it
+# deletes the instance, so bowel still gets to put the system back itself.
+data_dir() {
+	config_load bowel
+	config_get data_dir main data_dir /etc/bowel
+	echo "$data_dir"
+}
+
+start_service() {
+	local enabled data_dir core args burst timeout retry
+
+	config_load bowel
+	config_get_bool enabled main enabled 1
+	if [ "$enabled" -eq 0 ]; then
+		echo "bowel: disabled in /etc/config/bowel, not starting" >&2
+		return 0
+	fi
+
+	config_get data_dir main data_dir /etc/bowel
+	config_get core main core /opt/bowel/bin/mihomo
+	config_get args main args daemon
+	config_get burst main respawn_burst 3600
+	config_get timeout main respawn_timeout 5
+	config_get retry main respawn_retry 5
+
+	mkdir -p "$data_dir"
+
+	procd_open_instance bowel
+	procd_set_param command "$PROG" $args
+	# BOWEL_CONTAINER=1: no window, no tray, no paring back of the CLI.
+	# MOHO_CORE: the core beside bowel, which it then keeps up to date.
+	procd_set_param env \
+		BOWEL_DATA_DIR="$data_dir" \
+		MOHO_CORE="$core" \
+		BOWEL_CONTAINER=1
+	procd_set_param respawn "$burst" "$timeout" "$retry"
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	# Settings and the providers decide what the core runs with; touch them
+	# and procd restarts the instance with them read afresh.
+	procd_set_param file "$data_dir/settings.json"
+	procd_close_instance
+}
+
+stop_service() {
+	local dir
+
+	dir=$(data_dir)
+	# `bowel stop` quits the daemon, which puts the system back as it goes:
+	# routes, TUN, listening sockets, the DNS servers it set. procd signals
+	# whatever is left right after this returns.
+	"$PROG" --data-dir "$dir" stop >/dev/null 2>&1
+	sleep 2
+}
+
+reload_service() {
+	restart
+}
+
+service_triggers() {
+	# uci commit bowel, or an ifup that changes the addresses bowel knew.
+	procd_add_reload_trigger bowel
+}
+
+EXTRA_COMMANDS="cli health"
+EXTRA_HELP="	cli [args]	Run bowel's command line against the running daemon
+	health	Exit 0 when the daemon answers and the core serves the proxy port"
+
+cli() {
+	"$PROG" --data-dir "$(data_dir)" "$@"
+}
+
+health() {
+	"$PROG" --data-dir "$(data_dir)" health
+}
