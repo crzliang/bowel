@@ -38,6 +38,7 @@ type gwProbe struct {
 	net     gateway.Network
 	fwd     bool // IPv4 forwarding is on
 	dns     bool // the resolver answers on the LAN address's port 53
+	dnsOurs bool // and it is this core answering, not another server that had the port first
 	devices int  // other devices with connections through the core
 }
 
@@ -53,6 +54,43 @@ func (a *App) gatewayOn(s settings.Settings) bool {
 	return s.Gateway && a.takeoverOn(s) && s.Tun && osTun.installed(a.tunBin) && a.tunFault.Load() == nil
 }
 
+// What was found on the LAN address's port 53 when the gateway was turned
+// on: unknown until the first config is built with it on.
+const (
+	dns53Unknown int32 = iota
+	dns53Free          // nobody answered: the core takes port 53 itself
+	dns53Taken         // another server answered: the core leaves it alone
+)
+
+// gatewayDNS53 says whether the gateway's resolver has to keep off the LAN's
+// port 53: something else answered there when the gateway was turned on, as
+// a router's dnsmasq or systemd-resolved's stub does. Binding it would fail
+// anyway, and the resolver is still there for TUN's hijack on this machine's
+// own port.
+//
+// Asked once per run with the gateway on, and kept: once the core holds port
+// 53 the question finds the core itself, and configs would be built for one
+// port and the other in turn.
+func (a *App) gatewayDNS53() bool {
+	switch a.dns53.Load() {
+	case dns53Taken:
+		return true
+	case dns53Free:
+		return false
+	}
+	sys := a.gw.System()
+	n := sys.Network()
+	if n.IP == "" {
+		return false // no LAN, so no port to give up
+	}
+	if !a.dns53Ours.Load() && sys.AnswersDNS(net.JoinHostPort(n.IP, "53")) {
+		a.dns53.Store(dns53Taken)
+		return true
+	}
+	a.dns53.Store(dns53Free)
+	return false
+}
+
 // setGateway turns gateway mode on or off. On needs TUN, so it turns TUN
 // and takeover on too; the first time it asks for an administrator's
 // authorisation, once for TUN and the gateway together. From a paused
@@ -61,6 +99,12 @@ func (a *App) gatewayOn(s settings.Settings) bool {
 func (a *App) setGateway(on bool) error {
 	done := a.begin("gateway")
 	defer done()
+	if !on {
+		// The next time asks port 53 afresh: what answers there may have
+		// changed since, a router's DNS turned on say.
+		a.dns53.Store(dns53Unknown)
+		a.dns53Ours.Store(false)
+	}
 	if on {
 		if err := a.prepareGateway(); err != nil {
 			return err
@@ -169,6 +213,10 @@ func (a *App) probeGateway() {
 	pr.fwd, _ = sys.Forwarding()
 	if pr.net.IP != "" {
 		pr.dns = sys.AnswersDNS(net.JoinHostPort(pr.net.IP, "53"))
+		// A server that had the port first answers too, and its answers
+		// aren't bowel's: the LAN's devices then go by address, not by the
+		// routes' names.
+		pr.dnsOurs = pr.dns && a.dns53.Load() != dns53Taken
 	}
 	pr.devices = gateway.Devices(a.mon.Sources(), gateway.LocalAddrs())
 	a.updateDevices()
@@ -203,7 +251,7 @@ func (a *App) probeSoon() {
 // everything it needs is measured to work.
 func gatewayView(s settings.Settings, on bool, tunStatus string, ready, awake bool, pr gwProbe, err error) GatewayView {
 	g := GatewayView{Wanted: s.Gateway, Status: "off", Ready: ready, Network: pr.net,
-		Forwarding: pr.fwd, DNS: pr.dns, Tun: tunStatus == "on", Awake: awake, Devices: pr.devices}
+		Forwarding: pr.fwd, DNS: pr.dns, DNSOther: pr.dns && !pr.dnsOurs, Tun: tunStatus == "on", Awake: awake, Devices: pr.devices}
 	if !s.Gateway {
 		return g
 	}

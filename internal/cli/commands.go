@@ -189,9 +189,10 @@ type takeover struct {
 // gatewayView is the gateway: an entry, where it is, and its second step.
 type gatewayView struct {
 	entry
-	IP     string `json:"ip"`
-	Router string `json:"router"`
-	Auto   struct {
+	IP       string `json:"ip"`
+	Router   string `json:"router"`
+	DNSOther bool   `json:"dnsOther"`
+	Auto     struct {
 		Wanted  bool     `json:"wanted"`
 		Status  string   `json:"status"`
 		Detail  string   `json:"detail"`
@@ -423,6 +424,12 @@ func (c *Ctx) takeoverNotes(tk takeover) {
 	// not TUN is wanted now: it is why turning it on asks again.
 	if tk.Tun.Status == "install" && tk.Tun.Detail != "" {
 		c.warn("TUN: " + tk.Tun.Detail)
+	}
+	// The gateway is on, but another server answered port 53 first: its
+	// answers reach the LAN's devices, so no fake IPs and no names.
+	if tk.Gateway.Wanted && tk.Gateway.Status == "on" && tk.Gateway.DNSOther {
+		c.warn(i18n.T("网关: 53 端口已由别的 DNS 服务应答，把 DNS 指向这台电脑的设备不按域名规则走",
+			"gateway: another server answers DNS on port 53, so devices that use this computer as their DNS don't go by the per-domain rules"))
 	}
 }
 

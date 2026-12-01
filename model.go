@@ -193,8 +193,12 @@ type GatewayView struct {
 	// address, TUN running, the Mac kept awake.
 	Forwarding bool `json:"forwarding"`
 	DNS        bool `json:"dns"`
-	Tun        bool `json:"tun"`
-	Awake      bool `json:"awake"`
+	// DNSOther: another server answers DNS on the LAN's port 53, so the
+	// devices that use this computer as their DNS get its answers, not the
+	// core's, and the per-domain rules don't reach them.
+	DNSOther bool `json:"dnsOther,omitempty"`
+	Tun      bool `json:"tun"`
+	Awake    bool `json:"awake"`
 	// Devices is how many other devices have connections through bowel.
 	Devices int `json:"devices"`
 	// Auto is the step after manual: bowel hands out the LAN's addresses,

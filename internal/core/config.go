@@ -84,9 +84,17 @@ type Input struct {
 	AllowLan  bool
 	Tun       bool
 	Gateway   bool // LAN devices use this Mac as gateway and DNS (needs Tun): the resolver answers them on port 53, with fake IPs
-	LogLevel  string
-	TestURL   string
-	MainURLs  map[string]string // route id → what its automatic group tests; TestURL where absent
+	// Port53Taken is port 53 already answered by a server that is not this
+	// core when the gateway is turned on: a router's dnsmasq, or
+	// systemd-resolved's stub. The resolver then listens on this machine's
+	// local port instead of the LAN's, where TUN's hijack still sends what it
+	// takes over. Devices that point their DNS here get that other server's
+	// answers, so no fake IPs, and the per-domain rules and the lock don't
+	// reach them.
+	Port53Taken bool
+	LogLevel    string
+	TestURL     string
+	MainURLs    map[string]string // route id → what its automatic group tests; TestURL where absent
 	// Scopes are the nodes a route's automatic group may pick from, by
 	// route id; every node where absent. An empty list is no node at all:
 	// a range is never widened on its own.
@@ -507,9 +515,12 @@ func BuildConfig(in Input) ([]byte, error) {
 			dns["nameserver-policy"] = policy
 		}
 		switch {
-		case gateway:
+		case gateway && !in.Port53Taken:
 			dns["listen"] = "0.0.0.0:53"
-		case in.Tun:
+		case gateway, in.Tun:
+			// Port 53 is someone else's: binding it would fail anyway, and
+			// the resolver is still reachable where TUN's hijack sends what
+			// it takes over.
 			dns["listen"] = fmt.Sprintf("127.0.0.1:%d", LocalDNSPort)
 		}
 		directDNS(dns, o, local)

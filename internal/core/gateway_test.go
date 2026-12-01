@@ -41,6 +41,14 @@ func TestBuildConfigGateway(t *testing.T) {
 		t.Fatalf("gateway: %v", dns)
 	}
 
+	// Port 53 is another server's (a router's dnsmasq, say): the resolver
+	// keeps to this machine's own port, where TUN's hijack reaches it.
+	in.Port53Taken = true
+	if dns := dnsOf(t, in); dns["enable"] != true || dns["listen"] != "127.0.0.1:1053" || dns["enhanced-mode"] != "fake-ip" {
+		t.Fatalf("gateway with port 53 taken: %v", dns)
+	}
+	in.Port53Taken = false
+
 	// The gateway needs TUN: without it, nothing listens on the LAN.
 	in.Tun = false
 	if dns := dnsOf(t, in); dns != nil && dns["listen"] != nil {

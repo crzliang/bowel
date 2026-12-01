@@ -119,8 +119,12 @@ func (u *UI) gatewayGuide(c *ui.Context, p *pal, toast func(string)) {
 		u.gatewayAddr(c, p, "gw-copy-dns", "DNS", g.IP, toast)
 		ui.Box(c).Height(1).Margin(2, 0).BorderStyle(ui.BorderDashed).BorderWidth(1, 0, 0, 0).BorderColor(p.hair)
 		u.gatewayAuto(c, p, toast)
-		if g.DHCP || g.WiFi || g.Firewall {
+		if g.DHCP || g.WiFi || g.Firewall || g.DNSOther {
 			ui.Column(c).Gap(5).Margin(4, 0, 0, 0).Children(func() {
+				if g.DNSOther {
+					gatewayTip(c, p, p.warn, i18n.T("53 端口已经由别的 DNS 服务应答（如路由器的 dnsmasq）：把 DNS 指向这台电脑的设备拿到的是真实地址，不会经过 fake IP，按域名的规则和退出锁对它们不生效。",
+						"Another server answers DNS on port 53 already (a router's dnsmasq, say): the devices that use this computer as their DNS get real addresses rather than fake IPs, so the per-domain rules and the lock don't reach them."))
+				}
 				if g.DHCP {
 					gatewayTip(c, p, p.warn, i18n.T("这台 Mac 的地址是自动获取的（DHCP），可能会变：在系统的网络设置里改成手动的固定地址。设为内网代理网关之前必须先改。",
 						"This Mac gets its address from DHCP, so it may change: set a fixed (manual) address in the system's network settings. It has to be fixed before this Mac can become the LAN's gateway for every device."))

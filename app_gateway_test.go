@@ -72,6 +72,51 @@ func fakeTun(t *testing.T, installed *bool, dialogs *int) {
 	t.Cleanup(func() { osTun = saved })
 }
 
+// Port 53 is asked about once with the gateway on: what answers there
+// afterwards is this core, and its answers are not another server's.
+func TestGatewayDNS53(t *testing.T) {
+	f := &gwFake{net: gateway.Network{IP: "192.0.2.10"}}
+	a := gatewayApp(t, f)
+
+	// Nobody answers: the core takes the LAN's port 53 itself.
+	if a.gatewayDNS53() {
+		t.Fatal("port 53 was free, so the resolver should have taken it")
+	}
+
+	// Once it does, the answer at that port is its own, not another
+	// server's, and the decision stays as it was made.
+	f.fwd = true
+	if a.gatewayDNS53() {
+		t.Fatal("the core's own answer on port 53 was taken for another server's")
+	}
+
+	// The config last built put the core there (dns53Ours), so the answer
+	// is its own even before this run has decided.
+	a.dns53.Store(dns53Unknown)
+	a.dns53Ours.Store(true)
+	if a.gatewayDNS53() {
+		t.Fatal("the answer of this core's own resolver was taken for another server's")
+	}
+
+	// A server that had the port first keeps it.
+	a.dns53.Store(dns53Unknown)
+	a.dns53Ours.Store(false)
+	if !a.gatewayDNS53() {
+		t.Fatal("another server answers on port 53, so the resolver should have left it")
+	}
+	if !a.gatewayDNS53() {
+		t.Fatal("the decision was not kept")
+	}
+
+	// No LAN, no port to give up.
+	f.net = gateway.Network{}
+	a.dns53.Store(dns53Unknown)
+	a.dns53Ours.Store(false)
+	if a.gatewayDNS53() {
+		t.Fatal("there is no LAN address to answer on")
+	}
+}
+
 func gatewayApp(t *testing.T, sys gateway.System) *App {
 	dir := t.TempDir()
 	st, err := settings.Open(dir)

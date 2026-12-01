@@ -94,6 +94,11 @@ type App struct {
 	// when they are.
 	dnsErr  atomic.Pointer[string]
 	dnsHeld atomic.Pointer[time.Time]
+	// dns53 is what was found on the LAN address's port 53 when the gateway
+	// was turned on, kept for the rest of the run (gatewayDNS53); dns53Ours
+	// says the config last built puts this core there.
+	dns53     atomic.Int32
+	dns53Ours atomic.Bool
 	// proxyAdmin and dnsAdmin say that the last failure of each was the
 	// Mac asking for an administrator: the status then offers the
 	// authorization in place of another try (issue 189).
@@ -909,12 +914,19 @@ func (a *App) buildConfig(s settings.Settings, dev devnet.Overlay, im *core.Impo
 	all := a.routes()
 	scopes, orders := a.nodeLists(all)
 	tun := a.tunOn(s)
+	gateway := a.gatewayOn(s)
+	// The gateway's resolver takes the LAN's port 53, unless another server
+	// had it first: then binding it fails, and TUN's hijack alone carries
+	// the queries the core is asked.
+	port53Taken := gateway && a.gatewayDNS53()
+	a.dns53Ours.Store(gateway && !port53Taken)
 	return core.BuildConfig(core.Input{
 		Providers: refs, Entries: entries, RuleSets: a.ruleSetRefs(s), Routes: all, UserRules: routes.Active(all, s.Rules), Scopes: scopes, Orders: orders, Mode: s.Mode, MixedPort: s.MixedPort, AllowLan: s.AllowLan,
-		Tun:      tun,
-		Guard:    a.guarding(s),
-		Gateway:  a.gatewayOn(s),
-		LogLevel: s.LogLevel, TestURL: s.TestURL, MainURLs: mainURLs(s), ProbePort: a.probePort, Controller: a.core.ControllerFields(),
+		Tun:         tun,
+		Guard:       a.guarding(s),
+		Gateway:     gateway,
+		Port53Taken: port53Taken,
+		LogLevel:    s.LogLevel, TestURL: s.TestURL, MainURLs: mainURLs(s), ProbePort: a.probePort, Controller: a.core.ControllerFields(),
 		Options: tunOptions(s, tun), Dev: dev, IPv6Usable: a.devEnv().IPv6.Usable, Imported: im, Devices: a.deviceRoutes(s),
 	})
 }
