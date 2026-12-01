@@ -121,22 +121,22 @@ type Manager struct {
 	// other (a command that arrives while the first config is applied).
 	applyMu sync.Mutex
 
-	mu        sync.Mutex
-	cmd       Process
-	spawned   bool // cmd is Spawn's: its log comes from the controller
-	exited    chan struct{}
-	client    *mihomo.Client
-	status    Status
-	listenErr string // the proxy port the running core could not open
-	tunErr    string // why the running core could not bring the TUN device up
+	mu           sync.Mutex
+	cmd          Process
+	spawned      bool // cmd is Spawn's: its log comes from the controller
+	exited       chan struct{}
+	client       *mihomo.Client
+	status       Status
+	listenErr    string    // the proxy port the running core could not open
+	tunErr       string    // why the running core could not bring the TUN device up
 	loading      bool      // see Loading
 	loadingUntil time.Time // when loading stops being believed, if the core never answers again (see Loading)
 	loaded       []byte    // the config the running core loaded in full; nil when not known (see Loaded)
-	timing    ApplyTiming
-	stopping  bool
-	closed    bool // by Close
-	detached  bool // by Detach: the core runs on, and is not this manager's
-	cancel    context.CancelFunc
+	timing       ApplyTiming
+	stopping     bool
+	closed       bool // by Close
+	detached     bool // by Detach: the core runs on, and is not this manager's
+	cancel       context.CancelFunc
 
 	// The controller's address: a unix socket, or TCP with a secret on
 	// Windows, kept from run to run (tcpController).
@@ -236,16 +236,22 @@ func (m *Manager) ConfigPath() string { return filepath.Join(m.Dir, "config.yaml
 
 // ControllerFields are the config keys that point mihomo's controller
 // where this manager expects it, overriding those of the profile.
+// ControllerFields is the core's external controller: where it listens, and
+// what it asks for. external-ui is the folder it serves a dashboard from, a
+// name under the core's home directory: dropping one into <dir>/ui gets it
+// at /ui without bowel knowing what the dashboard is.
 func (m *Manager) ControllerFields() map[string]any {
 	if m.socket != "" {
 		return map[string]any{
 			"external-controller":      "",
 			"external-controller-unix": m.socket,
+			"external-ui":              "ui",
 			"secret":                   "",
 		}
 	}
 	return map[string]any{
 		"external-controller": m.tcpAddr,
+		"external-ui":         "ui",
 		"secret":              m.secret,
 	}
 }

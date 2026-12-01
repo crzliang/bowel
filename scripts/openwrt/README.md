@@ -201,6 +201,25 @@ on an OpenWrt box the LAN is already someone's — dnsmasq hands out the
 addresses and `br-lan` is the gateway — so use bowel's TUN and rules behind
 the existing DHCP rather than taking them over.
 
+## A dashboard on 9090
+
+`external-controller` serves the core's API; a dashboard is the core's to
+serve as well, out of `<data_dir>/core/ui` at `/ui`. Unpack any of them
+there — metacubexd, zashboard, yacd:
+
+```sh
+mkdir -p /etc/bowel/core/ui
+tar -xzf metacubexd.tgz -C /etc/bowel/core/ui   # index.html at its top
+# http://<this router>:9090/ui/
+```
+
+The API is the page's own origin, so the dashboard asks for the secret only:
+it is `extSecret` in `/etc/bowel/settings.json`, and `bowel settings get` does
+not print it. Opening the page from elsewhere is a matter of that secret and
+the firewall: `extController: 0.0.0.0:9090` listens on every interface, and
+fw4 rejects input on wan unless it is opened. `bowel settings set
+extController 127.0.0.1:9090` keeps the API on this machine alone.
+
 ## Uninstall
 
 ```sh
