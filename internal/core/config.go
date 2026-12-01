@@ -473,7 +473,11 @@ func BuildConfig(in Input) ([]byte, error) {
 		cfg["tun"] = tun
 	}
 	gateway := in.Tun && in.Gateway
-	if gateway {
+	// The LAN asks this resolver for names, so fake IPs are the default: a
+	// device that sets its own DNS then still goes by the rules' names. A
+	// redir-host chosen on purpose is kept — the names still match through
+	// the answers this resolver gave, which the core remembers.
+	if gateway && o.DNSMode != "redir-host" {
 		o.DNSMode = "fake-ip"
 	}
 	policy := dnsPolicy(o.NameserverPolicy, dev.Policy)
